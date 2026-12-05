@@ -541,6 +541,8 @@ class DualMeshManager(private val context: Context) {
             channel = incoming.channel ?: existing.channel,
             viaMqtt = incoming.viaMqtt ?: existing.viaMqtt,
             messageable = incoming.messageable ?: existing.messageable,
+            // Live radio data is authoritative: a node stops being "ours" once the radio says so.
+            localRadio = incoming.localRadio,
             flags = incoming.flags ?: existing.flags,
             lastHeardMillis = maxOf(existing.lastHeardMillis, incoming.lastHeardMillis),
             snr = incoming.snr ?: existing.snr,

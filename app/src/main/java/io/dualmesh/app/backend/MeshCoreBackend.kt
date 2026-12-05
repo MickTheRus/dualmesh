@@ -100,7 +100,10 @@ class MeshCoreBackend(
             ({ mainHandler.removeCallbacks(callback) })
         },
         onReadback = { frame ->
-            if (frame[0].toInt() == RESPONSE_SELF_INFO) selfName = parseSelfName(frame)
+            if (frame[0].toInt() == RESPONSE_SELF_INFO) {
+                selfName = parseSelfName(frame)
+                updateSelfNode(frame)
+            }
             MeshCoreProtocol.parseChannelInfo(frame)?.let { info ->
                 _channels.value = (_channels.value.filterNot { it.index == info.index } +
                     if (info.configured) listOf(RadioChannel(info.index, info.name)) else emptyList())
@@ -450,6 +453,7 @@ class MeshCoreBackend(
         settingsController.observe(value)
         if ((value[0].toInt() and 0xff) == RESPONSE_SELF_INFO) {
             selfName = parseSelfName(value)
+            updateSelfNode(value)
             clearHandshakeTimeout()
             _connectionState.value = ConnectionState.CONNECTED
             waitingForDeviceInfo = true
@@ -559,6 +563,27 @@ class MeshCoreBackend(
                 .sortedBy { it.name.lowercase() }
             if (waitingForContacts) mainHandler.postDelayed(contactQueryTimeout, CONTACT_SYNC_TIMEOUT_MS)
         }
+    }
+
+    /** Publish the connected radio itself as a node so the directory can pin it as "your node". */
+    private fun updateSelfNode(frame: ByteArray) {
+        val info = MeshCoreProtocol.parseSelfInfo(frame) ?: return
+        val now = System.currentTimeMillis()
+        val node = MeshNode(
+            network = network,
+            id = info.publicKey,
+            name = info.name,
+            publicKey = info.publicKey,
+            role = meshCoreAdvertType(info.type),
+            messageable = false,
+            localRadio = true,
+            lastHeardMillis = now,
+            latitude = info.latitude,
+            longitude = info.longitude,
+            positionTimeMillis = now.takeIf { info.latitude != null },
+            source = "MeshCore self info",
+        )
+        _nodes.value = (_nodes.value.filterNot { it.id == node.id } + node).sortedBy { it.name.lowercase() }
     }
 
     override fun onRead(characteristic: UUID, value: ByteArray) = Unit

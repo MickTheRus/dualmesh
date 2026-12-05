@@ -54,6 +54,8 @@ data class MeshNode(
     val channel: Int? = null,
     val viaMqtt: Boolean? = null,
     val messageable: Boolean? = null,
+    /** True for the connected radio's own node entry; never traced or messaged. */
+    val localRadio: Boolean = false,
     val flags: Int? = null,
     val lastHeardMillis: Long = 0,
     val snr: Float? = null,

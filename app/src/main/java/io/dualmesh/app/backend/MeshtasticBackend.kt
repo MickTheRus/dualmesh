@@ -527,7 +527,7 @@ class MeshtasticBackend(
             myNodeNum = it.my_node_num
             _nodes.value = _nodes.value.map { node ->
                 if (parseNodeId(node.id) == myNodeNum) {
-                    node.copy(messageable = false)
+                    node.copy(messageable = false, localRadio = true)
                 } else {
                     node
                 }
@@ -688,7 +688,7 @@ class MeshtasticBackend(
     private fun updateNode(incoming: MeshNode) {
         if (incoming.id == "0") return
         val node = if (myNodeNum != 0 && parseNodeId(incoming.id) == myNodeNum) {
-            incoming.copy(messageable = false)
+            incoming.copy(messageable = false, localRadio = true)
         } else {
             incoming
         }
@@ -705,6 +705,7 @@ class MeshtasticBackend(
                 channel = node.channel ?: existing.channel,
                 viaMqtt = node.viaMqtt ?: existing.viaMqtt,
                 messageable = node.messageable ?: existing.messageable,
+                localRadio = node.localRadio || existing.localRadio,
                 flags = node.flags ?: existing.flags,
                 lastHeardMillis = maxOf(existing.lastHeardMillis, node.lastHeardMillis),
                 snr = node.snr ?: existing.snr,

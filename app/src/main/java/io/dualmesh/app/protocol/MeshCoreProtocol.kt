@@ -30,6 +30,15 @@ object MeshCoreProtocol {
         val configured: Boolean,
     )
 
+    /** The connected companion radio's own identity from RESP_SELF_INFO. */
+    data class SelfInfo(
+        val publicKey: String,
+        val name: String,
+        val type: Int,
+        val latitude: Double?,
+        val longitude: Double?,
+    )
+
     data class ContactInfo(
         val publicKey: String,
         val name: String,
@@ -196,6 +205,24 @@ object MeshCoreProtocol {
             index = index,
             name = name.ifBlank { if (index == 0) "Public" else "Channel $index" },
             configured = index == 0 || name.isNotBlank() || hasSecret,
+        )
+    }
+
+    fun parseSelfInfo(frame: ByteArray): SelfInfo? {
+        if (frame.size < SELF_INFO_NAME_OFFSET || (frame[0].toInt() and 0xff) != RESPONSE_SELF_INFO) return null
+        val publicKey = frame.copyOfRange(4, 36).toHex()
+        val nameEnd = (SELF_INFO_NAME_OFFSET until frame.size).firstOrNull { frame[it].toInt() == 0 } ?: frame.size
+        val name = frame.copyOfRange(SELF_INFO_NAME_OFFSET, nameEnd).decodeToString().trim()
+            .ifBlank { publicKey.take(12) }
+        val rawLatitude = readLittleEndianInt(frame, 36)
+        val rawLongitude = readLittleEndianInt(frame, 40)
+        val hasPosition = rawLatitude != 0 || rawLongitude != 0
+        return SelfInfo(
+            publicKey = publicKey,
+            name = name,
+            type = frame[1].toInt() and 0xff,
+            latitude = rawLatitude.takeIf { hasPosition }?.div(1_000_000.0),
+            longitude = rawLongitude.takeIf { hasPosition }?.div(1_000_000.0),
         )
     }
 
@@ -369,6 +396,9 @@ object MeshCoreProtocol {
 
     private fun littleEndianInt(value: Int): ByteArray =
         ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(value).array()
+
+    private const val RESPONSE_SELF_INFO = 5
+    private const val SELF_INFO_NAME_OFFSET = 58
 
     private fun readLittleEndianInt(data: ByteArray, offset: Int): Int =
         ByteBuffer.wrap(data, offset, 4).order(ByteOrder.LITTLE_ENDIAN).int
