@@ -16,6 +16,7 @@ object MeshCoreProtocol {
     const val RESPONSE_CHANNEL_MESSAGE_V3 = 17
     const val RESPONSE_ERROR = 0x01
     const val RESPONSE_DEVICE_INFO = 0x0d
+    const val RESPONSE_BATTERY = 0x0c
     const val PUSH_MESSAGE_WAITING = 0x83
     const val RESPONSE_CHANNEL_INFO = 0x12
     const val RESPONSE_CONTACTS_START = 0x02
@@ -29,6 +30,9 @@ object MeshCoreProtocol {
         val name: String,
         val configured: Boolean,
     )
+
+    /** Manufacturer model and firmware from RESP_DEVICE_INFO (protocol version 3+). */
+    data class DeviceInfo(val model: String?, val firmware: String?)
 
     /** The connected companion radio's own identity from RESP_SELF_INFO. */
     data class SelfInfo(
@@ -206,6 +210,30 @@ object MeshCoreProtocol {
             name = name.ifBlank { if (index == 0) "Public" else "Channel $index" },
             configured = index == 0 || name.isNotBlank() || hasSecret,
         )
+    }
+
+    /**
+     * RESP_DEVICE_INFO: code, protocol version, max contacts/2, max channels, BLE PIN (4),
+     * build date (12), manufacturer model (40), firmware version (20).
+     */
+    fun parseDeviceInfo(frame: ByteArray): DeviceInfo? {
+        if (frame.size < 60 || (frame[0].toInt() and 0xff) != RESPONSE_DEVICE_INFO) return null
+        if ((frame[1].toInt() and 0xff) < 3) return null
+        fun text(start: Int, length: Int): String? {
+            if (frame.size < start + 1) return null
+            val end = (start until minOf(frame.size, start + length)).firstOrNull { frame[it].toInt() == 0 } ?: minOf(frame.size, start + length)
+            return frame.copyOfRange(start, end).decodeToString().trim().takeIf(String::isNotEmpty)
+        }
+        return DeviceInfo(model = text(20, 40), firmware = text(60, 20))
+    }
+
+    /** CMD_GET_BATT_AND_STORAGE. */
+    fun batteryRequest(): ByteArray = byteArrayOf(20)
+
+    /** RESP_CODE_BATT_AND_STORAGE: little-endian battery millivolts, then optional storage counters. */
+    fun parseBatteryMillivolts(frame: ByteArray): Int? {
+        if (frame.size < 3 || (frame[0].toInt() and 0xff) != RESPONSE_BATTERY) return null
+        return (frame[1].toInt() and 0xff) or ((frame[2].toInt() and 0xff) shl 8)
     }
 
     fun parseSelfInfo(frame: ByteArray): SelfInfo? {

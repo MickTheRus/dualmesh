@@ -17,6 +17,7 @@ import io.dualmesh.app.model.TraceRouteHop
 import io.dualmesh.app.model.TraceRouteResult
 import io.dualmesh.app.model.TraceRouteState
 import io.dualmesh.app.model.UnifiedMessage
+import io.dualmesh.app.ui.batteryPercentFromMillivolts
 import io.dualmesh.app.protocol.MeshCoreProtocol
 import io.dualmesh.app.settings.MeshCoreSettingsController
 import io.dualmesh.app.settings.SettingsScheduler
@@ -158,6 +159,8 @@ class MeshCoreBackend(
         if (waitingForContacts) finishStartup()
     }
     private var selfName: String? = null
+    private var selfModel: String? = null
+    private var selfBatteryMillivolts: Int? = null
     private var waitingForDeviceInfo = false
     private var channelScanIndex: Int? = null
     private var channelSlotCount = MeshCoreProtocol.MAX_CHANNELS
@@ -201,6 +204,8 @@ class MeshCoreBackend(
         nodeActionsController.reset()
         settingsController.reset()
         clearStartupCallbacks()
+        selfModel = null
+        selfBatteryMillivolts = null
         failPendingTraces("A new MeshCore connection started.")
         waitingForDeviceInfo = false
         channelScanIndex = null
@@ -440,6 +445,11 @@ class MeshCoreBackend(
             payload = value,
             summary = describeIncomingFrame(value),
         )
+        MeshCoreProtocol.parseBatteryMillivolts(value)?.let { millivolts ->
+            updateSelf { it.copy(batteryVoltage = millivolts / 1000f, batteryLevel = batteryPercentFromMillivolts(millivolts)) }
+            selfBatteryMillivolts = millivolts
+            return
+        }
         if (messageDelivery.receive(value)) {
             if (pendingContactSync && !messageDelivery.busy && !nodeActionsController.busy) {
                 pendingContactSync = false
@@ -462,6 +472,12 @@ class MeshCoreBackend(
             writeFrame(MeshCoreProtocol.deviceQuery(), "CMD_DEVICE_QUERY")
         }
         if ((value[0].toInt() and 0xff) == MeshCoreProtocol.RESPONSE_DEVICE_INFO) {
+            MeshCoreProtocol.parseDeviceInfo(value)?.model?.let { model ->
+                selfModel = model
+                updateSelf { it.copy(hardware = model) }
+            }
+            mainHandler.removeCallbacks(batteryPoll)
+            mainHandler.postDelayed(batteryPoll, BATTERY_FIRST_POLL_MS)
             mainHandler.removeCallbacks(deviceInfoTimeout)
             waitingForDeviceInfo = false
             val maxChannels =
@@ -575,8 +591,11 @@ class MeshCoreBackend(
             name = info.name,
             publicKey = info.publicKey,
             role = meshCoreAdvertType(info.type),
+            hardware = selfModel,
             messageable = false,
             localRadio = true,
+            batteryVoltage = selfBatteryMillivolts?.let { it / 1000f },
+            batteryLevel = selfBatteryMillivolts?.let(::batteryPercentFromMillivolts),
             lastHeardMillis = now,
             latitude = info.latitude,
             longitude = info.longitude,
@@ -584,6 +603,20 @@ class MeshCoreBackend(
             source = "MeshCore self info",
         )
         _nodes.value = (_nodes.value.filterNot { it.id == node.id } + node).sortedBy { it.name.lowercase() }
+    }
+
+    private fun updateSelf(change: (MeshNode) -> MeshNode) {
+        _nodes.value = _nodes.value.map { if (it.localRadio) change(it) else it }
+    }
+
+    /** Polls the connected radio's battery while idle; skipped while another exchange is running. */
+    private val batteryPoll: Runnable = object : Runnable {
+        override fun run() {
+            if (_connectionState.value != ConnectionState.CONNECTED) return
+            val idle = !messageDelivery.busy && !settingsController.busy && !nodeActionsController.busy && !pendingContactSync
+            if (idle) writeFrame(MeshCoreProtocol.batteryRequest(), "CMD_GET_BATT_AND_STORAGE")
+            mainHandler.postDelayed(this, if (idle) BATTERY_POLL_MS else BATTERY_RETRY_MS)
+        }
     }
 
     override fun onRead(characteristic: UUID, value: ByteArray) = Unit
@@ -621,6 +654,7 @@ class MeshCoreBackend(
     }
 
     private fun clearStartupCallbacks() {
+        mainHandler.removeCallbacks(batteryPoll)
         mainHandler.removeCallbacks(deviceInfoTimeout)
         mainHandler.removeCallbacks(channelQueryTimeout)
         mainHandler.removeCallbacks(contactQueryTimeout)
@@ -674,6 +708,7 @@ class MeshCoreBackend(
             MeshCoreProtocol.RESPONSE_CHANNEL_MESSAGE -> "RESP_CHANNEL_MESSAGE"
             MeshCoreProtocol.RESPONSE_NO_MORE_MESSAGES -> "RESP_NO_MORE_MESSAGES"
             MeshCoreProtocol.RESPONSE_DEVICE_INFO -> "RESP_DEVICE_INFO"
+            MeshCoreProtocol.RESPONSE_BATTERY -> "RESP_BATT_AND_STORAGE"
             MeshCoreProtocol.RESPONSE_CONTACT_MESSAGE_V3 -> "RESP_CONTACT_MESSAGE_V3"
             MeshCoreProtocol.RESPONSE_CHANNEL_MESSAGE_V3 -> "RESP_CHANNEL_MESSAGE_V3"
             MeshCoreProtocol.RESPONSE_CHANNEL_INFO -> "RESP_CHANNEL_INFO"
@@ -774,6 +809,9 @@ class MeshCoreBackend(
         private const val RESPONSE_SELF_INFO = 5
         private const val RESPONSE_OK = 0
         private const val SELF_NAME_OFFSET = 58
+        private const val BATTERY_FIRST_POLL_MS = 8_000L
+        private const val BATTERY_POLL_MS = 5 * 60_000L
+        private const val BATTERY_RETRY_MS = 15_000L
         private const val PUSH_CONTACT_UPDATED = 0x80
         private const val PUSH_PATH_UPDATED = 0x81
         private const val PUSH_NEW_ADVERT = 0x8a

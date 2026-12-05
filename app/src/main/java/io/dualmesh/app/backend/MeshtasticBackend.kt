@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import okio.ByteString.Companion.toByteString
 import org.meshtastic.proto.Data
+import org.meshtastic.proto.Telemetry
 import org.meshtastic.proto.Constants
 import org.meshtastic.proto.Channel
 import org.meshtastic.proto.Config
@@ -505,6 +506,8 @@ class MeshtasticBackend(
                         .times(1000),
                     snr = nodeInfo.snr,
                     hopsAway = nodeInfo.hops_away,
+                    batteryLevel = nodeInfo.device_metrics?.battery_level?.takeIf { it > 0 },
+                    batteryVoltage = nodeInfo.device_metrics?.voltage?.takeIf { it > 0f },
                     latitude = nodeInfo.position?.latitude_i?.div(10_000_000.0),
                     longitude = nodeInfo.position?.longitude_i?.div(10_000_000.0),
                     altitudeMeters = nodeInfo.position?.altitude,
@@ -552,6 +555,12 @@ class MeshtasticBackend(
             PortNum.POSITION_APP -> {
                 runCatching { Position.ADAPTER.decode(decoded.payload) }
                     .onSuccess { position -> updatePosition(packet, position) }
+                return
+            }
+            PortNum.TELEMETRY_APP -> {
+                runCatching { Telemetry.ADAPTER.decode(decoded.payload) }.getOrNull()?.device_metrics?.let { metrics ->
+                    updateBattery(packet, metrics.battery_level, metrics.voltage)
+                }
                 return
             }
             PortNum.NODEINFO_APP -> {
@@ -685,6 +694,25 @@ class MeshtasticBackend(
         )
     }
 
+    private fun updateBattery(packet: MeshPacket, level: Int?, voltage: Float?) {
+        val batteryLevel = level?.takeIf { it > 0 }
+        val batteryVoltage = voltage?.takeIf { it > 0f }
+        if (batteryLevel == null && batteryVoltage == null) return
+        val nodeNum = packet.from
+        val id = nodeNum.toUInt().toString()
+        updateNode(
+            MeshNode(
+                network = network,
+                id = id,
+                name = _nodes.value.firstOrNull { it.id == id }?.name ?: nodeLabel(nodeNum),
+                batteryLevel = batteryLevel,
+                batteryVoltage = batteryVoltage,
+                lastHeardMillis = packetTimeMillis(packet),
+                source = "Meshtastic TELEMETRY_APP",
+            ),
+        )
+    }
+
     private fun updateNode(incoming: MeshNode) {
         if (incoming.id == "0") return
         val node = if (myNodeNum != 0 && parseNodeId(incoming.id) == myNodeNum) {
@@ -706,6 +734,8 @@ class MeshtasticBackend(
                 viaMqtt = node.viaMqtt ?: existing.viaMqtt,
                 messageable = node.messageable ?: existing.messageable,
                 localRadio = node.localRadio || existing.localRadio,
+                batteryLevel = node.batteryLevel ?: existing.batteryLevel,
+                batteryVoltage = node.batteryVoltage ?: existing.batteryVoltage,
                 flags = node.flags ?: existing.flags,
                 lastHeardMillis = maxOf(existing.lastHeardMillis, node.lastHeardMillis),
                 snr = node.snr ?: existing.snr,

@@ -99,3 +99,25 @@ internal fun nodeMarkerImageId(node: MeshNode, labels: Boolean): String =
 /** First [count] Unicode code points, so emoji and other surrogate pairs are never split. */
 internal fun String.takeCodePoints(count: Int): String =
     substring(0, offsetByCodePoints(0, minOf(count, codePointCount(0, length))))
+
+/** Resting single-cell lithium voltage (mV) to state of charge, interpolated between points. */
+private val LITHIUM_CURVE = listOf(
+    4200 to 100, 4100 to 90, 4000 to 79, 3900 to 66, 3800 to 52,
+    3700 to 36, 3600 to 20, 3500 to 10, 3400 to 5, 3300 to 2, 3000 to 0,
+)
+
+internal fun batteryPercentFromMillivolts(millivolts: Int): Int {
+    if (millivolts >= LITHIUM_CURVE.first().first) return 100
+    if (millivolts <= LITHIUM_CURVE.last().first) return 0
+    val (high, low) = LITHIUM_CURVE.zipWithNext().first { (high, low) -> millivolts <= high.first && millivolts >= low.first }
+    val span = (high.first - low.first).toFloat()
+    return (low.second + (millivolts - low.first) / span * (high.second - low.second)).toInt()
+}
+
+/** "87%", "Powered", "3.92 V" or "87% · 4.01 V"; null when nothing useful was reported. */
+internal fun batteryLabel(node: MeshNode): String? {
+    val level = node.batteryLevel?.takeIf { it > 0 }
+    val voltage = node.batteryVoltage?.takeIf { it > 0f }?.let { "%.2f V".format(java.util.Locale.ROOT, it) }
+    val percent = level?.let { if (it > 100) "Powered" else "$it%" }
+    return listOfNotNull(percent, voltage.takeIf { level == null || level <= 100 }).joinToString(" · ").ifEmpty { null }
+}

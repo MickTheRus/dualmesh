@@ -1,5 +1,9 @@
 package io.dualmesh.app.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.content.Context
@@ -93,6 +97,7 @@ fun DualMeshApp(
     val selectedNetwork by manager.selectedNetwork.collectAsStateWithLifecycle()
     val messages by manager.messages.collectAsStateWithLifecycle()
     val nodes by manager.nodes.collectAsStateWithLifecycle()
+    val unreadCount by manager.unreadCount.collectAsStateWithLifecycle()
     val meshCoreState by manager.meshCore.connectionState.collectAsStateWithLifecycle()
     val meshtasticState by manager.meshtastic.connectionState.collectAsStateWithLifecycle()
     val meshCoreChannels by manager.meshCore.channels.collectAsStateWithLifecycle()
@@ -147,7 +152,13 @@ fun DualMeshApp(
                         NavigationBarItem(
                             selected = destination == tab,
                             onClick = { navigate(tab); if (tab == AppDestination.MAP) mapFocus = null },
-                            icon = { DestinationIcon(tab) },
+                            icon = {
+                                if (tab == AppDestination.CHANNELS && unreadCount > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (unreadCount > 99) "99+" else "$unreadCount") } }) { DestinationIcon(tab) }
+                                } else {
+                                    DestinationIcon(tab)
+                                }
+                            },
                             label = { Text(tab.label, maxLines = 1) },
                             alwaysShowLabel = false,
                         )
@@ -623,6 +634,12 @@ private fun NetworkPane(
         it.network == network &&
             (it.deviceId == selectedDeviceId || it.deviceId.isBlank()) &&
             it.conversationId == conversationId
+    }
+    // A conversation counts as read while it is on screen with the app in the foreground.
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val visible = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(visible, network, selectedDeviceId, conversationId, conversationMessages.lastOrNull()?.id) {
+        if (visible && selectedDeviceId != null) manager.markConversationRead(network, selectedDeviceId, conversationId)
     }
 
     Column(

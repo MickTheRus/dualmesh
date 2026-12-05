@@ -6,7 +6,11 @@ Open the **Nodes** tab. The header counts online, shown, and total nodes. The co
 own nodes are pinned under **Your radios**, whatever the search or filters; every other saved node
 from both technologies and all radios is listed under **Mesh nodes**. Each card shows the node's
 identity-coloured short-name chip, name, MC/MT tag, last heard, a hop/SNR/RSSI/quality row, and
-hardware, role, and ID. **Sort** orders by last heard, name,
+hardware, role, and ID. A battery line appears when the node reports one: Meshtastic nodes
+send a percentage (or external power) in node info and device telemetry. The connected MeshCore
+radio reports its battery voltage, shown with an estimated lithium-cell percentage, and its
+manufacturer model from device info. MeshCore adverts from other nodes carry no hardware model
+or battery, so those fields stay empty. **Sort** orders by last heard, name,
 hops, or signal; unknown hop/signal values sort last. Tap a row for node details and trace history.
 Back returns to the list with its scroll position preserved. Select the **Map** tab to show positions. **Both**, **MC**, and **MT** select which networks appear.
 Markers are short-name chips in each node's identity colour; your own radios have a white outline.

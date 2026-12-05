@@ -79,6 +79,7 @@ internal fun NodeCard(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NodeCardHeader(node, online, favorite, onFavorite)
             if (!node.localRadio) NodeCardSignalRow(node)
+            batteryLabel(node)?.let { NodeStat("Battery", it) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
             NodeCardFooter(node)
         }
@@ -132,7 +133,8 @@ private fun NodeCardFooter(node: MeshNode) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         val style = MaterialTheme.typography.labelMedium
         val color = MaterialTheme.colorScheme.onSurfaceVariant
-        Text(node.hardware?.takeUnless { it == "UNSET" } ?: "Unknown hardware", style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // MeshCore adverts carry no hardware model, so leave the slot empty rather than "unknown".
+        Text(node.hardware?.takeUnless { it == "UNSET" }.orEmpty(), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         node.role?.let { Text(it, style = style, color = color, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp)) }
         Text(nodeDisplayId(node).take(12), style = style, color = color, maxLines = 1)
     }

@@ -46,6 +46,7 @@ internal fun NodeDetailContent(
                 node.shortName?.let { "Short name" to it },
                 node.role?.let { "Role" to it },
                 node.hardware?.takeUnless { it == "UNSET" }?.let { "Hardware" to it },
+                batteryLabel(node)?.let { "Battery" to it },
                 "Node ID" to nodeDisplayId(node),
                 messagingLabel(node)?.let { "Messaging" to it },
                 node.flags?.let { "Flags" to "0x${it.toString(16)}" },

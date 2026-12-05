@@ -148,6 +148,9 @@ Refresh reads configuration without changing it.
 - Show per-message delivery confirmations, RF/MQTT source, and reported receive hop counts.
 - Save the newest 5,000 messages in SQLite.
 - Save node details and the latest node positions for each radio.
+- Show battery levels: Meshtastic nodes from node info and device telemetry, and the connected
+  MeshCore radio from its battery voltage (estimated percentage, polled every five minutes).
+- Badge the **Channels** tab with the number of unread incoming messages across all radios.
 - Search the node directory for each selected radio.
 - Show both meshes on a full-screen street map with identity-coloured node chips, optional
   marker grouping, node details,
