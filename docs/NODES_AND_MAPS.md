@@ -237,7 +237,9 @@ Each result keeps its network, radio, target, state, times, forward hops, return
 and SNR values. An unfinished request becomes a failed result after an app restart because the old
 transport session cannot deliver its response to the new process.
 
-Meshtastic uses `TRACEROUTE_APP` and `RouteDiscovery`. Results use Meshtastic node numbers. DualMesh
+Meshtastic uses `TRACEROUTE_APP` and `RouteDiscovery`. Requests use the radio's configured LoRa hop
+limit (the firmware default of 3 until the radio reports it), so traces reach as far as messages do.
+Results use Meshtastic node numbers. DualMesh
 uses the selected radio node database to replace known numbers with names.
 
 MeshCore uses `CMD_SEND_TRACE_PATH` and `PUSH_CODE_TRACE_DATA`. Results contain short public-key

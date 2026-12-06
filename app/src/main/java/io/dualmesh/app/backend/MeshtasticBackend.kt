@@ -119,7 +119,7 @@ class MeshtasticBackend(
         readyNode = { myNodeNum.takeIf { configReady && _connectionState.value == ConnectionState.CONNECTED && !settingsController.radioSettings.value.busy } },
         localUser = { settingsController.ownerUser() ?: ownUsers[myNodeNum] },
         channel = { destination -> _nodes.value.firstOrNull { it.id == destination.toUInt().toString() }?.channel ?: _selectedChannel.value },
-        hopLimit = { loraConfig?.hop_limit ?: 3 },
+        hopLimit = { configuredHopLimit() },
         scheduler = SettingsScheduler { delay, action ->
             val callback = Runnable(action)
             mainHandler.postDelayed(callback, delay)
@@ -135,6 +135,7 @@ class MeshtasticBackend(
     val mqttProxyStatus: StateFlow<String> = mqttProxy.status
     private var mqttConfig: ModuleConfig.MQTTConfig? = null
     private var loraConfig: Config.LoRaConfig? = null
+    private fun configuredHopLimit(): Int = io.dualmesh.app.protocol.meshtasticHopLimit(loraConfig?.hop_limit)
     private val mqttChannels = mutableMapOf<Int, Channel>()
     private val handshakeTimeout = Runnable {
         if (_connectionState.value == ConnectionState.CONNECTING) {
@@ -239,8 +240,8 @@ class MeshtasticBackend(
             channel = channel,
             decoded = data,
             id = packetId,
-            hop_limit = loraConfig?.hop_limit ?: 3,
-            hop_start = loraConfig?.hop_limit ?: 3,
+            hop_limit = configuredHopLimit(),
+            hop_start = configuredHopLimit(),
             want_ack = true,
         )
         if (!sendTransport(ToRadio(packet = packet).encode())) {
@@ -287,8 +288,8 @@ class MeshtasticBackend(
             channel = 0,
             decoded = data,
             id = packetId,
-            hop_limit = loraConfig?.hop_limit ?: 3,
-            hop_start = loraConfig?.hop_limit ?: 3,
+            hop_limit = configuredHopLimit(),
+            hop_start = configuredHopLimit(),
             want_ack = true,
         )
         if (!sendTransport(ToRadio(packet = packet).encode())) {
@@ -317,7 +318,7 @@ class MeshtasticBackend(
         }
         val packet = runCatching {
             io.dualmesh.app.protocol.meshtasticReactionPacket(message, emoji, myNodeNum,
-                Random.nextInt(1, Int.MAX_VALUE), loraConfig?.hop_limit ?: 3)
+                Random.nextInt(1, Int.MAX_VALUE), configuredHopLimit())
         }.getOrElse { return Result.failure(it) }
         if (_channels.value.none { it.index == packet.channel }) {
             return Result.failure(IllegalStateException("The original channel is no longer enabled on this radio"))
@@ -355,20 +356,12 @@ class MeshtasticBackend(
             startedAtMillis = System.currentTimeMillis(),
             detail = "Waiting for the Meshtastic route discovery response.",
         )
-        val data = Data(
-            portnum = PortNum.TRACEROUTE_APP,
-            want_response = true,
-            dest = destination,
-        )
-        val packet = MeshPacket(
+        val packet = io.dualmesh.app.protocol.meshtasticTraceRoutePacket(
             from = myNodeNum,
-            to = destination,
+            destination = destination,
             channel = target?.channel ?: 0,
-            decoded = data,
-            id = packetId,
-            hop_limit = 3,
-            hop_start = 3,
-            want_ack = true,
+            packetId = packetId,
+            hopLimit = configuredHopLimit(),
         )
         pendingTraces[packetId] = result
         _traceRouteResults.tryEmit(result)
