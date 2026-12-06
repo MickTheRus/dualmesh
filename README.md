@@ -73,9 +73,16 @@ WARNING: A packet log can contain keys, messages, node IDs, and locations.
 ### Meshtastic MQTT client proxy
 
 DualMesh can use the phone's Internet connection as the MQTT gateway for each connected
-Meshtastic radio, over Bluetooth, Wi-Fi/TCP, or USB serial. Open that radio's **Settings > Module · MQTT** (or use the
+Meshtastic radio, over Bluetooth, Wi-Fi/TCP, or USB serial. Open that radio's **Settings > MQTT** (or use the
 Meshtastic app or CLI): enable **MQTT** and **Proxy to client enabled**, then set the broker, credentials,
 TLS, and root topic. Enable channel **Uplink** and/or **Downlink** as needed.
+
+**Test connection**, under the broker address, checks the values you are editing before you save,
+as in the Meshtastic app: the phone connects to the broker, waits up to 5 seconds for it to accept
+or reject the login, then disconnects without subscribing or publishing. It reports reachable,
+rejected credentials, host not found, unreachable, TLS failure or timeout. A blank address tests
+`mqtt.meshtastic.org` with the firmware's default login. The test runs from the phone, so a VPN on
+the phone that cannot reach the broker gives the same result the proxy would see.
 
 Reconnect the radio in DualMesh after changing settings in another app. DualMesh reads these
 settings from the radio and starts the proxy automatically. Open **Connections** to see each radio's
