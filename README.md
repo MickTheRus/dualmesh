@@ -47,7 +47,7 @@ No real messages, node identities, radio endpoints, or locations are included.
 2. Give the app access to Nearby devices and notifications.
 3. Open the **Connections** tab.
 4. Filter by Bluetooth, Wi-Fi/TCP, or USB/serial and enable the radio or radios you want.
-5. For Wi-Fi/TCP, add a host name or `host:port` with the matching mesh protocol.
+5. For Wi-Fi/TCP, pick a radio listed under **On this network**, or add a host name or `host:port` with the matching mesh protocol.
 6. Default ports are `5000` for MeshCore and `4403` for Meshtastic.
 7. Choose **Use for messages** for the outbound radio on each mesh.
 8. In **Channels**, tap the chat heading to select a channel or direct-message conversation.
@@ -94,7 +94,8 @@ or excess downlink traffic when the radio transport is busy.
 Open **Connections**. Filter by Bluetooth, Wi-Fi/TCP, USB/serial,
 and mesh protocol. Enable multiple radios to receive independently; choose **Use for messages**
 for the outbound radio on each mesh. Each row shows connection errors and automatic-retry status.
-Add Wi-Fi endpoints manually or select an attached USB serial device and approve access.
+Radios announcing themselves on your Wi-Fi network appear under **On this network**; others can be added
+manually. Or select an attached USB serial device and approve access.
 See [radio connections](docs/RADIO_CONNECTIONS.md) for compatibility and permissions.
 Packet logs are available under **Settings > Packet logs**.
 
