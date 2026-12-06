@@ -3,7 +3,6 @@ package io.dualmesh.app.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,53 +39,58 @@ internal fun RadioSettingsScreen(manager: DualMeshManager, layout: PhoneLayoutMo
     val connections = mt + mc
     val nodes by manager.nodes.collectAsStateWithLifecycle()
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item { Text("Settings", Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge) }
         item {
-            Text("Settings", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
-            NodeSectionHeader("Radios")
+            SettingsGroupCard("Radio configuration") {
+                if (connections.isEmpty()) SettingsRow("No radios yet", io.dualmesh.app.R.drawable.ic_map_radio,
+                    summary = "Choose a radio in Connections to view its settings.", enabled = false)
+                connections.forEach { connection ->
+                    val id = MultiDeviceBackend.targetId(connection.profile)
+                    val connected = connection.state == ConnectionState.CONNECTED
+                    RadioSettingsRow(connection, ownNodeFor(nodes, id), connected) { editingId = id }
+                }
+            }
         }
-        items(connections, key = { MultiDeviceBackend.targetId(it.profile) }) { connection ->
-            val id = MultiDeviceBackend.targetId(connection.profile)
-            val connected = connection.state == ConnectionState.CONNECTED
-            val ownNode = ownNodeFor(nodes, id)
-            Surface(
-                onClick = { editingId = id }, enabled = connected,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = ModalSurface,
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, if (connected) SignalGreen.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Row(Modifier.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    if (ownNode != null) NodeChip(ownNode) else MeshTag(connection.profile.network)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(connection.profile.name, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "${connection.profile.network.label} · ${connection.profile.transport.displayName()} · ${connection.state.name.lowercase().replaceFirstChar { it.uppercase() }}",
-                            style = MaterialTheme.typography.labelMedium, color = if (connected) SignalGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+        item {
+            SettingsGroupCard("App") {
+                SettingsRow("Phone layout", io.dualmesh.app.R.drawable.ic_set_dashboard,
+                    summary = "Focused shows one mesh; Stacked shows both. Tablets use side by side.")
+                Row(Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PhoneLayoutMode.entries.forEach { mode ->
+                        FilterChip(selected = layout == mode, onClick = { onLayoutChange(mode) }, label = { Text(mode.label) })
                     }
-                    Text(if (connected) "Configure ›" else "Connect first", style = MaterialTheme.typography.labelLarge, color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                SettingsRow("Packet logs", io.dualmesh.app.R.drawable.ic_set_code,
+                    summary = "Inspect or record protocol traffic", onClick = onPacketLogs)
             }
-        }
-        item {
-            if (connections.isEmpty()) Text("Choose a radio in Connections to view its settings.", Modifier.padding(16.dp))
-            Spacer(Modifier.height(16.dp))
-            NodeSectionHeader("App")
-            Text("Phone layout", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PhoneLayoutMode.entries.forEach { mode ->
-                    FilterChip(selected = layout == mode, onClick = { onLayoutChange(mode) }, label = { Text(mode.label) })
-                }
-            }
-            Text("Focused shows one mesh; Stacked shows both. Tablets use side by side.", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
-            ListItem(headlineContent = { Text("Packet logs") }, supportingContent = { Text("Inspect or record protocol traffic") },
-                trailingContent = { Text("›") }, modifier = Modifier.clickable(onClick = onPacketLogs))
         }
     }
     val editing = connections.firstOrNull { MultiDeviceBackend.targetId(it.profile) == editingId }
     if (editing != null) {
         val backend = if (editing.profile.network == MeshNetwork.MESHCORE) manager.meshCore else manager.meshtastic
         val access = backend.settingsFor(editingId!!)
-        if (access != null) RadioSettingsDialog(access, editing.profile.name, editing.state == ConnectionState.CONNECTED, onDismiss = { editingId = null })
+        if (access != null) RadioSettingsDialog(access, editing.profile.network, editing.profile.name, editing.state == ConnectionState.CONNECTED, onDismiss = { editingId = null })
+    }
+}
+
+/** One radio in the Settings list: its own node chip (or mesh tag), name, link state and a chevron. */
+@Composable
+private fun RadioSettingsRow(connection: MultiDeviceBackend.DeviceConnection, ownNode: io.dualmesh.app.model.MeshNode?, connected: Boolean, onOpen: () -> Unit) {
+    val state = connection.state.name.lowercase().replaceFirstChar { it.uppercase() }
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = connected, onClick = onOpen).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        if (ownNode != null) NodeChip(ownNode) else MeshTag(connection.profile.network)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(connection.profile.name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "${connection.profile.network.label} · ${connection.profile.transport.displayName()} · $state",
+                style = MaterialTheme.typography.bodySmall, color = if (connected) SignalGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (connected) Icon(androidx.compose.ui.res.painterResource(io.dualmesh.app.R.drawable.ic_set_chevron), contentDescription = "Configure",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
