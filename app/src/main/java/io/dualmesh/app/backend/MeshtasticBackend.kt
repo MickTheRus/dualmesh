@@ -538,6 +538,7 @@ class MeshtasticBackend(
             val preferred = _channels.value.firstOrNull { it.role == Channel.Role.PRIMARY.name }
                 ?: _channels.value.firstOrNull()
             preferred?.let { _selectedChannel.value = it.index }
+            settingsController.configReceived(ownUsers[myNodeNum])
             if (myNodeNum != 0) markConnected()
         }
         val packet = fromRadio.packet ?: return
